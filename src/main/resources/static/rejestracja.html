@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Rejestracja Pacjenta - System Izby Przyjęć</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; display: flex; justify-content: center; padding: 20px; }
+        .form-container { background: white; padding: 2rem; border-radius: 8px; width: 450px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        h2 { text-align: center; color: #343a40; margin-bottom: 20px; }
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .full-width { grid-column: span 2; }
+        label { font-size: 12px; color: #666; font-weight: bold; }
+        input, select { width: 100%; padding: 10px; margin: 5px 0 15px 0; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        button { width: 100%; padding: 14px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; font-weight: bold; margin-top: 10px; }
+        button:hover { background: #0056b3; }
+        .back-link { display: block; text-align: center; margin-top: 15px; color: #6c757d; text-decoration: none; font-size: 14px; }
+        .pesel-info { font-size: 11px; color: #28a745; margin-top: -10px; margin-bottom: 10px; display: none; }
+    </style>
+</head>
+<body>
+
+<div class="form-container">
+    <h2>Utwórz konto pacjenta</h2>
+
+    <div class="form-grid">
+        <div>
+            <label>Imię</label>
+            <input type="text" id="imie" required>
+        </div>
+        <div>
+            <label>Nazwisko</label>
+            <input type="text" id="nazwisko" required>
+        </div>
+
+        <div class="full-width">
+            <label>PESEL (automatycznie uzupełni datę i płeć)</label>
+            <input type="text" id="pesel" maxlength="11" oninput="analizujPesel()" required>
+            <div id="peselFeedback" class="pesel-info">Dane z PESEL pobrane poprawnie.</div>
+        </div>
+
+        <div>
+            <label>Data urodzenia</label>
+            <input type="date" id="data_urodzenia" required>
+        </div>
+        <div>
+            <label>Płeć</label>
+            <select id="plec">
+                <option value="M">Mężczyzna</option>
+                <option value="K">Kobieta</option>
+            </select>
+        </div>
+
+        <div class="full-width">
+            <label>Email</label>
+            <input type="email" id="email" required>
+        </div>
+
+        <div class="full-width">
+            <label>Choroby przewlekłe (oddziel średnikiem ';')</label>
+            <textarea id="choroby" placeholder="np. Nadciśnienie; Cukrzyca typu 2" style="width: 100%; border-radius: 4px; border: 1px solid #ddd; padding: 10px; margin-top: 5px;"></textarea>
+        </div>
+
+        <div class="full-width">
+            <label>Alergie</label>
+            <input type="text" id="alergie" placeholder="np. Penicylina, Orzechy">
+        </div>
+
+        <div class="full-width">
+            <label>Przyjmowane leki na stałe</label>
+            <input type="text" id="leki" placeholder="np. Metformina 500mg (1-0-1)">
+        </div>
+
+        <div class="full-width">
+            <label>Hasło do systemu</label>
+            <input type="password" id="haslo" required>
+        </div>
+    </div>
+
+    <button onclick="zarejestruj()">Zarejestruj konto</button>
+    <a href="index.html" class="back-link">Masz już konto? Zaloguj się</a>
+</div>
+
+<script>
+    function analizujPesel() {
+        const pesel = document.getElementById('pesel').value;
+        if (pesel.length === 11) {
+            let rok = parseInt(pesel.substring(0, 2));
+            let miesiac = parseInt(pesel.substring(2, 4));
+            let dzien = parseInt(pesel.substring(4, 6));
+
+            if (miesiac > 20) {
+                rok += 2000;
+                miesiac -= 20;
+            } else {
+                rok += 1900;
+            }
+
+            const dataStr = `${rok}-${String(miesiac).padStart(2, '0')}-${String(dzien).padStart(2, '0')}`;
+            document.getElementById('data_urodzenia').value = dataStr;
+
+            const plecDigit = parseInt(pesel.substring(9, 10));
+            document.getElementById('plec').value = (plecDigit % 2 === 0) ? 'K' : 'M';
+
+            document.getElementById('peselFeedback').style.display = 'block';
+        } else {
+            document.getElementById('peselFeedback').style.display = 'none';
+        }
+    }
+
+    async function zarejestruj() {
+        const imie = document.getElementById('imie').value;
+        const nazwisko = document.getElementById('nazwisko').value;
+        const pesel = document.getElementById('pesel').value;
+        const chorobyRaw = document.getElementById('choroby').value;
+        const alergie = document.getElementById('alergie').value;
+        const leki = document.getElementById('leki').value;
+        const haslo = document.getElementById('haslo').value;
+
+
+        if (!imie || !nazwisko || pesel.length !== 11 || haslo.length < 3) {
+            alert("Proszę poprawnie wypełnić wszystkie wymagane pola!");
+            return;
+        }
+
+        const data = {
+            imie: imie,
+            nazwisko: nazwisko,
+            pesel: pesel,
+            data_urodzenia: document.getElementById('data_urodzenia').value,
+            plec: document.getElementById('plec').value,
+            email: document.getElementById('email').value,
+            telefon: "",
+            choroby: chorobyRaw ? chorobyRaw.split(';').map(s => s.trim()) : [],
+            alergie: alergie,
+            leki: leki,
+            haslo: haslo
+        };
+
+        try {
+            const response = await fetch('http://localhost:8081/api/admin/pacjenci/dodaj', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+
+            if (response.ok) {
+                alert("Konto zostało utworzone pomyślnie! Możesz się teraz zalogować.");
+                window.location.href = "index.html";
+            } else {
+                const text = await response.text();
+                alert("Błąd rejestracji: " + (text || "PESEL może już istnieć w bazie."));
+            }
+        } catch (err) {
+            alert("Błąd połączenia z serwerem!");
+        }
+    }
+</script>
+</body>
+</html>

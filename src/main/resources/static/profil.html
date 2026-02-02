@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Mój Profil - System Medyczny</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f4f7f6; display: flex; justify-content: center; padding: 40px; }
+        .profile-container { background: white; padding: 30px; border-radius: 12px; width: 500px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        .section { margin-bottom: 25px; padding-bottom: 15px; border-bottom: 1px solid #eee; }
+        #sekcjaMedyczna { display: none; }
+        h2 { color: #333; margin-top: 0; }
+        h3 { font-size: 16px; color: #444; margin-bottom: 15px; }
+        label { display: block; font-weight: bold; margin: 10px 0 5px; color: #666; font-size: 14px; }
+        input, textarea { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; background: #f9f9f9; font-family: inherit; }
+        input:focus, textarea:focus { background: white; border-color: #007bff; outline: none; }
+        input[disabled] { background: #eee; cursor: not-allowed; }
+        .btn { width: 100%; padding: 12px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; margin-top: 10px; transition: 0.2s; }
+        .btn-primary { background: #007bff; color: white; }
+        .btn-primary:hover { background: #0056b3; }
+        .btn-outline { background: none; border: 1px solid #007bff; color: #007bff; }
+        .btn-outline:hover { background: #f0f7ff; }
+        .back-link { display: block; text-align: center; margin-top: 20px; color: #666; text-decoration: none; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+<div class="profile-container">
+    <div class="section">
+        <h2 id="userName">Mój Profil</h2>
+        <p id="userRole" style="color: #007bff; font-weight: bold; margin-top: -10px; text-transform: uppercase; font-size: 12px;"></p>
+    </div>
+
+    <div class="section">
+        <label>PESEL</label>
+        <input type="text" id="pesel" disabled>
+        <label>Email</label>
+        <input type="email" id="email">
+        <label>Telefon</label>
+        <input type="text" id="telefon">
+    </div>
+
+    <div id="sekcjaMedyczna" class="section">
+        <h3>Informacje Medyczne</h3>
+        <label>Choroby przewlekłe (średnik ';')</label>
+        <textarea id="choroby" style="min-height: 60px;"></textarea>
+        <label>Alergie</label>
+        <input type="text" id="alergie">
+        <label>Leki</label>
+        <input type="text" id="leki">
+    </div>
+
+    <div class="section">
+        <button class="btn btn-primary" onclick="zapiszDane()">Zapisz zmiany</button>
+    </div>
+
+    <div class="section">
+        <h3>Zmiana hasła</h3>
+        <label>Stare hasło</label>
+        <input type="password" id="stareHaslo">
+        <label>Nowe hasło</label>
+        <input type="password" id="noweHaslo">
+        <button class="btn btn-outline" onclick="zmienHaslo()">Aktualizuj hasło</button>
+    </div>
+
+    <a href="#" id="backBtn" class="back-link">← Powrót do panelu</a>
+</div>
+
+<script>
+    const user = JSON.parse(sessionStorage.getItem('zalogowanyUzytkownik'));
+    const rola = sessionStorage.getItem('rola');
+    const userId = user ? (user.pacjentId || user.pracownikId || user.id) : null;
+    const isPacjent = (rola === 'PACJENT');
+    let cacheDanych = {};
+
+    async function ladujDane() {
+        if (!userId) {
+            window.location.href = "index.html";
+            return;
+        }
+        const endpoint = isPacjent ? `/api/pacjenci/${userId}` : `/api/pracownicy/${userId}`;
+        try {
+            const response = await fetch(`http://localhost:8081${endpoint}`);
+            cacheDanych = await response.json();
+
+            document.getElementById('userName').innerText = `${cacheDanych.imie} ${cacheDanych.nazwisko}`;
+            document.getElementById('userRole').innerText = rola;
+            document.getElementById('pesel').value = cacheDanych.pesel || '';
+            document.getElementById('email').value = cacheDanych.email || '';
+            document.getElementById('telefon').value = cacheDanych.telefon || '';
+
+            if (isPacjent) {
+                document.getElementById('sekcjaMedyczna').style.display = 'block';
+                document.getElementById('choroby').value = cacheDanych.choroby ? cacheDanych.choroby.join('; ') : '';
+                document.getElementById('alergie').value = cacheDanych.alergie || '';
+                document.getElementById('leki').value = cacheDanych.leki || '';
+            }
+
+            document.getElementById('backBtn').href = isPacjent ? 'dashboard.html' :
+                                                    (rola === 'ADMIN' ? 'admin-dashboard.html' : 'pracownik-dashboard.html');
+        } catch (e) { console.error(e); }
+    }
+
+    async function zapiszDane() {
+        const payload = isPacjent ? {
+            ...cacheDanych,
+            email: document.getElementById('email').value,
+            telefon: document.getElementById('telefon').value,
+            alergie: document.getElementById('alergie').value,
+            leki: document.getElementById('leki').value,
+            choroby: document.getElementById('choroby').value.split(';').map(s => s.trim()).filter(s => s !== "")
+        } : {
+            email: document.getElementById('email').value,
+            telefon: document.getElementById('telefon').value
+        };
+
+        const url = isPacjent ? `/api/pacjenci/${userId}` : `/api/pracownicy/${userId}`;
+
+        try {
+            const response = await fetch(`http://localhost:8081${url}`, {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            if (response.ok) alert("Zapisano!");
+            else alert("Błąd: " + response.status);
+        } catch (e) { alert("Błąd połączenia"); }
+    }
+
+    async function zmienHaslo() {
+        const stare = document.getElementById('stareHaslo').value;
+        const nowe = document.getElementById('noweHaslo').value;
+        const pesel = document.getElementById('pesel').value;
+
+        if (nowe.length < 3) { alert("Hasło za krótkie!"); return; }
+
+        const url = !isPacjent ? `http://localhost:8081/api/pacjenci/zmien-haslo-pesel` : `http://localhost:8081/api/pacjenci/zmien-haslo/${userId}`;
+        const body = !isPacjent ? { pesel, stareHaslo: stare, noweHaslo: nowe } : { stareHaslo: stare, noweHaslo: nowe };
+
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(body)
+            });
+            if (response.ok) {
+                alert("Hasło zmienione!");
+                document.getElementById('stareHaslo').value = '';
+                document.getElementById('noweHaslo').value = '';
+            } else {
+                alert("Błąd: Złe stare hasło");
+            }
+        } catch (e) { alert("Błąd połączenia"); }
+    }
+
+    ladujDane();
+</script>
+</body>
+</html>

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Szczegóły Zgłoszenia - Triage</title>
+    <style>
+        :root {
+            --primary: #007bff;
+            --dark: #343a40;
+            --light: #f4f7f6;
+            --success: #28a745;
+            --danger: #dc3545;
+            --warning: #ffc107;
+            --secondary: #6c757d;
+        }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; background: var(--light); color: #333; }
+        nav { background: var(--dark); color: white; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; }
+        .container { padding: 30px; max-width: 900px; margin: auto; }
+        .card { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); margin-bottom: 25px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin-top: 20px; }
+        .param-box { border: 1px solid #eee; padding: 15px; border-radius: 8px; text-align: center; }
+        .param-box span { display: block; font-size: 12px; color: var(--secondary); text-transform: uppercase; }
+        .param-box b { font-size: 1.4rem; color: var(--dark); }
+        .badge { padding: 5px 15px; border-radius: 20px; font-weight: bold; text-transform: uppercase; font-size: 12px; }
+        .bg-wysokie { background: var(--danger); color: white; }
+        .bg-srednie { background: var(--warning); color: black; }
+        .bg-niskie { background: var(--success); color: white; }
+        textarea { width: 100%; height: 150px; padding: 15px; border: 1px solid #ddd; border-radius: 8px; font-family: inherit; margin-top: 10px; box-sizing: border-box; }
+        .btn-group { display: flex; gap: 10px; margin-top: 20px; }
+        .btn { padding: 12px 25px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .btn-success { background: var(--success); color: white; }
+        .btn-secondary { background: var(--secondary); color: white; text-decoration: none; text-align: center; }
+    </style>
+</head>
+<body>
+
+<nav>
+    <span><strong>🏥 System Izby Przyjęć</strong> | Szczegóły Zgłoszenia</span>
+    <a href="pracownik-dashboard.html" class="btn-secondary" style="padding: 8px 15px; font-size: 13px; border-radius: 4px;">Powrót do listy</a>
+</nav>
+
+<div class="container">
+    <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <h2 id="pacjentDane" style="margin: 0;">Ładowanie danych...</h2>
+            <span id="priorytetBadge" class="badge">---</span>
+        </div>
+        <p id="peselDane" style="color: var(--secondary);"></p>
+    </div>
+
+    <div class="card">
+        <h3>Parametry życiowe</h3>
+        <div class="grid" id="parametryGrid"></div>
+        <div style="margin-top: 20px;">
+            <strong>Opis pacjenta i objawy:</strong>
+            <p id="opisDodatkowy" style="background: #f9f9f9; padding: 15px; border-radius: 8px; border-left: 4px solid var(--primary);"></p>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Załączniki (Dokumentacja)</h3>
+        <div id="plikiLista" style="display: flex; flex-direction: column; gap: 8px;"></div>
+    </div>
+
+    <div class="card">
+        <h3>Wstępna analiza (możliwe choroby)</h3>
+        <div id="chorobyLista" style="display: flex; flex-direction: column; gap: 10px;"></div>
+    </div>
+
+    <div class="card">
+        <h3>Decyzja medyczna / Odpowiedź</h3>
+        <textarea id="odpowiedzLekarza" placeholder="Wpisz zalecenia dla pacjenta..."></textarea>
+        <div class="btn-group">
+            <button class="btn btn-success" onclick="wyslijDecyzje()">Zatwierdź i zamknij zgłoszenie</button>
+            <a href="pracownik-dashboard.html" class="btn btn-secondary">Anuluj</a>
+        </div>
+    </div>
+</div>
+
+<script>
+    const urlParams = new URLSearchParams(window.location.search);
+    const zgloszenieId = urlParams.get('id');
+    const userData = sessionStorage.getItem('zalogowanyUzytkownik');
+    const user = userData ? JSON.parse(userData) : null;
+    const subkontoPacjentaData = sessionStorage.getItem('daneSubkontaPacjenta');
+    const subkontoPacjenta = subkontoPacjentaData ? JSON.parse(subkontoPacjentaData) : null;
+
+    if (!zgloszenieId || !user) {
+        window.location.href = "pracownik-dashboard.html";
+    }
+
+    const peselZalogowanego = String(user.pesel || user.PESEL || (subkontoPacjenta ? subkontoPacjenta.pesel : "") || "").trim();
+
+    function obliczWiek(data) {
+        if (!data) return "---";
+        const ur = new Date(data);
+        const dzis = new Date();
+        let wiek = dzis.getFullYear() - ur.getFullYear();
+        if (dzis.getMonth() < ur.getMonth() || (dzis.getMonth() === ur.getMonth() && dzis.getDate() < ur.getDate())) wiek--;
+        return wiek;
+    }
+
+    window.toggleObjawy = function(index) {
+        const el = document.getElementById(`objawy-rozwijane-${index}`);
+        const ikona = document.getElementById(`ikona-${index}`);
+        if (!el) return;
+        const isHidden = el.style.display === "none";
+        el.style.display = isHidden ? "block" : "none";
+        ikona.style.transform = isHidden ? "rotate(180deg)" : "rotate(0deg)";
+    };
+
+    async function ladujSzczegoly() {
+        const cachedData = sessionStorage.getItem('cache_zgloszenia');
+        if (cachedData) {
+            const lista = JSON.parse(cachedData);
+            const zgloszenieZCacha = lista.find(item => String(item.zgloszenieId) === String(zgloszenieId));
+            if (zgloszenieZCacha) {
+                renderujDane(zgloszenieZCacha);
+            }
+        }
+
+        try {
+            const response = await fetch(`http://localhost:8081/api/pracownicy/zgloszenie/${zgloszenieId}`, {
+                method: 'GET',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-User-PESEL': peselZalogowanego
+                }
+            });
+
+            if (response.status === 403) {
+                alert("Odmowa dostępu: Nie możesz rozpatrywać własnego zgłoszenia.");
+                window.location.href = "pracownik-dashboard.html";
+                return;
+            }
+
+            if (!response.ok) throw new Error("Błąd pobierania");
+
+            const z = await response.json();
+            renderujDane(z);
+
+        } catch (e) {
+            if (!document.getElementById('pacjentDane').innerText.includes('(')) {
+                document.getElementById('pacjentDane').innerText = "Błąd ładowania.";
+            }
+        }
+    }
+
+    function renderujDane(z) {
+        const p = z.pacjent || {};
+        const peselPacjenta = String(p.pesel || "").trim();
+
+        if (peselPacjenta === peselZalogowanego && peselZalogowanego !== "") {
+            alert("Odmowa dostępu: Nie możesz rozpatrywać własnego zgłoszenia.");
+            window.location.href = "pracownik-dashboard.html";
+            return;
+        }
+
+        const rawDate = p.data_urodzenia || p.dataUrodzenia;
+        document.getElementById('pacjentDane').innerText = `${p.imie || ''} ${p.nazwisko || ''} (${obliczWiek(rawDate)} l.)`;
+        const plec = p.plec === 'M' ? 'Mężczyzna' : (p.plec === 'K' ? 'Kobieta' : '---');
+        document.getElementById('peselDane').innerText = `PESEL: ${p.pesel || '---'} | Płeć: ${plec}`;
+
+        const badge = document.getElementById('priorytetBadge');
+        const ryzyko = z.ocenaRyzyka || "niskie";
+        badge.innerText = ryzyko.toUpperCase();
+        badge.className = `badge bg-${ryzyko.toLowerCase()}`;
+
+        const parametry = [
+            { lab: 'Ciśnienie', val: (z.cisnienieS && z.cisnienieR) ? `${z.cisnienieS}/${z.cisnienieR}` : null, unit: 'mmHg' },
+            { lab: 'Tętno', val: z.tetno, unit: 'bpm' },
+            { lab: 'Temp.', val: z.temperatura, unit: '°C' },
+            { lab: 'Saturacja', val: z.saturacja, unit: '%' },
+            { lab: 'Glukoza', val: z.glukoza, unit: 'mg/dL' }
+        ];
+
+        document.getElementById('parametryGrid').innerHTML = parametry
+            .filter(pr => pr.val !== null)
+            .map(pr => `<div class="param-box"><span>${pr.lab}</span><b>${pr.val}</b> <small>${pr.unit}</small></div>`)
+            .join('');
+
+        const plikiDiv = document.getElementById('plikiLista');
+        if (z.sciezkiPlikow && z.sciezkiPlikow.length > 0) {
+            plikiDiv.innerHTML = z.sciezkiPlikow.map(plik => {
+                const url = `http://localhost:8081/api/zgloszenia/plik/${plik.plikId}`;
+                let ikonka = plik.typPliku?.includes('pdf') ? "📄" : "🖼️";
+                return `<a href="${url}" target="_blank" style="display:flex;align-items:center;text-decoration:none;color:var(--primary);padding:10px;border:1px solid #e0e6ed;border-radius:6px;margin-bottom:8px;">
+                    <span style="margin-right:10px;">${ikonka}</span><span>${plik.nazwaPliku}</span></a>`;
+            }).join('');
+        } else {
+            plikiDiv.innerHTML = '<p style="color:var(--secondary);font-size:14px;">Brak załączników.</p>';
+        }
+
+        const opisElement = document.getElementById('opisDodatkowy');
+        let htmlObjawy = z.listaObjawow?.length
+            ? `<div><strong>Objawy:</strong><br>${z.listaObjawow.map(o => `<span class="badge" style="background:#e9ecef;color:#333;margin:2px;">${o.nazwa}</span>`).join('')}</div><br>`
+            : "";
+        opisElement.innerHTML = htmlObjawy + (z.opisDodatkowy || "");
+
+        const chorobyDiv = document.getElementById('chorobyLista');
+        const dopasowane = z.dopasowaneChoroby || {};
+        const chorobyEntries = Object.entries(dopasowane);
+
+        if (chorobyEntries.length > 0) {
+            chorobyDiv.innerHTML = chorobyEntries
+                .sort((a, b) => b[1] - a[1])
+                .map(([key, punkty], index) => {
+                    let nazwa = key.includes("nazwa=") ? key.split("nazwa=")[1].split(",")[0].replace(/[\]'}]/g, "").trim() : key;
+                    return `<div class="choroba-karta" style="margin-bottom:12px;border:1px solid #e0e6ed;border-radius:10px;background:#fff;">
+                        <div onclick="toggleObjawy(${index})" style="padding:15px;cursor:pointer;display:flex;justify-content:space-between;">
+                            <span><b>${nazwa}</b> <small>(${punkty} pkt)</small></span>
+                            <span id="ikona-${index}">▼</span>
+                        </div>
+                        <div id="objawy-rozwijane-${index}" style="display:none;padding:15px;background:#fafbfc;border-top:1px solid #eee;">Dopasowanie systemowe na podstawie objawów.</div>
+                    </div>`;
+                }).join('');
+        } else {
+            chorobyDiv.innerHTML = '<p style="color:var(--secondary);font-size:14px;">Brak danych analizy.</p>';
+        }
+
+        const textarea = document.getElementById('odpowiedzLekarza');
+        const btnGroup = document.querySelector('.btn-group');
+
+        if (z.statusZgloszenia === 'ZAKONCZONE') {
+            textarea.value = z.odpowiedzPracownika || "";
+            textarea.disabled = true;
+            textarea.style.background = "#f4f7f6";
+            btnGroup.innerHTML = `
+                <div style="background: #d4edda; color: #155724; padding: 12px; border-radius: 6px; flex-grow: 1; text-align: center; font-weight: bold;">
+                    Zgłoszenie zakończone
+                </div>
+                <a href="pracownik-dashboard.html" class="btn btn-secondary">Powrót</a>
+            `;
+        } else {
+            textarea.value = z.odpowiedzPracownika || "";
+        }
+    }
+
+    window.wyslijDecyzje = async function() {
+        const tekst = document.getElementById('odpowiedzLekarza').value;
+        if (!tekst) return alert("Wpisz zalecenia!");
+
+        try {
+            const res = await fetch(`http://localhost:8081/api/pracownicy/${zgloszenieId}/odpowiedz`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-User-PESEL': peselZalogowanego
+                },
+                body: JSON.stringify({ odpowiedz: tekst, status: 'ZAKONCZONE' })
+            });
+            if (res.status === 403) {
+                alert("Nie możesz zatwierdzić własnego zgłoszenia!");
+                window.location.href = 'pracownik-dashboard.html';
+            } else if (res.ok) {
+                window.location.href = 'pracownik-dashboard.html';
+            } else {
+                alert("Błąd serwera");
+            }
+        } catch (e) { alert("Błąd połączenia"); }
+    };
+
+    ladujSzczegoly();
+</script>
+</body>
+</html>

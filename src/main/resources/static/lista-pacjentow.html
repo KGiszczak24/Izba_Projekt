@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Kartoteka Pacjentów - System Triage</title>
+    <style>
+        :root {
+            --primary: #007bff;
+            --dark: #343a40;
+            --light: #f4f7f6;
+            --secondary: #6c757d;
+            --purple: #6f42c1;
+            --danger: #dc3545;
+            --warning: #ffc107;
+            --success: #28a745;
+        }
+
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--light); color: #333; }
+
+        nav {
+            background: var(--dark);
+            color: white;
+            padding: 0.8rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+        }
+
+        .btn-back-nav {
+            background: var(--secondary);
+            color: white;
+            text-decoration: none;
+            padding: 8px 18px;
+            border-radius: 5px;
+            font-size: 13px;
+            font-weight: 500;
+            transition: 0.3s;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .btn-back-nav:hover {
+            background: #5a6268;
+            transform: translateY(-1px);
+        }
+
+        .container { padding: 30px; max-width: 1100px; margin: auto; }
+        .header-row { margin-bottom: 25px; }
+
+        .search-box {
+            width: 100%; padding: 12px 15px; border: 2px solid #ddd;
+            border-radius: 8px; font-size: 15px; margin-bottom: 20px;
+            box-sizing: border-box; transition: 0.3s;
+        }
+        .search-box:focus { border-color: var(--purple); outline: none; box-shadow: 0 0 8px rgba(111, 66, 193, 0.2); }
+
+        table { width: 100%; border-collapse: collapse; background: white; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+        th, td { padding: 15px; text-align: left; border-bottom: 1px solid #eee; }
+        th { background: #f8f9fa; color: var(--secondary); font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+        .badge-count { background: var(--purple); color: white; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: bold; }
+
+        .btn { border: none; border-radius: 5px; cursor: pointer; font-weight: 600; transition: 0.2s; display: inline-flex; align-items: center; justify-content: center; }
+        .btn-primary { background: var(--primary); color: white; padding: 8px 16px; font-size: 13px; text-decoration: none; }
+        .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+
+        .badge { padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: bold; color: white; text-transform: uppercase; }
+        .bg-wysokie { background: var(--danger); }
+        .bg-srednie { background: var(--warning); color: black; }
+        .bg-niskie { background: var(--success); }
+
+        .status-pill { font-size: 11px; font-weight: bold; padding: 3px 10px; border-radius: 12px; display: inline-block; text-transform: uppercase; border: 1px solid currentColor; }
+        .status-success { color: #28a745; background: #eafaf1; }
+        .status-info { color: #007bff; background: #ebf5ff; }
+        .status-warning { color: #856404; background: #fff3cd; }
+        .status-default { color: #6c757d; background: #f8f9fa; }
+
+        #patientModal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 1000; overflow-y: auto; }
+        .modal-content { background: white; max-width: 850px; margin: 50px auto; padding: 30px; border-radius: 12px; position: relative; box-shadow: 0 10px 40px rgba(0,0,0,0.3); }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 2px solid #f4f7f6; padding-bottom: 15px; }
+        .close-modal { font-size: 30px; cursor: pointer; color: var(--secondary); line-height: 1; }
+
+        .history-item { padding: 15px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; }
+        .history-item:hover { background: #fcfcfc; }
+        .history-item:last-child { border-bottom: none; }
+
+        .sort-bar { background: #f8f9fa; padding: 12px; border-radius: 8px; margin-bottom: 15px; display: flex; gap: 10px; align-items: center; }
+    </style>
+</head>
+<body>
+
+<nav>
+    <div style="font-size: 1.1rem;">
+        <strong>🏥 System Izby Przyjęć</strong> | Kartoteka Pacjentów
+    </div>
+    <a href="pracownik-dashboard.html" class="btn-back-nav">← Powrót do Dashboardu</a>
+</nav>
+
+<div class="container">
+    <div class="header-row">
+        <h2 style="margin:0;">Lista Pacjentów</h2>
+        <p style="color: #666; font-size: 14px; margin-top: 5px;">Zarządzaj historią medyczną pacjentów.</p>
+    </div>
+
+    <input type="text" id="searchInput" class="search-box" placeholder="Szukaj po nazwisku lub PESEL..." onkeyup="filtrujPacjentow()">
+
+    <table>
+        <thead>
+        <tr>
+            <th>Imię i Nazwisko</th>
+            <th>PESEL</th>
+            <th>Liczba zgłoszeń</th>
+            <th>Ostatnia wizyta</th>
+            <th style="text-align: right;">Akcja</th>
+        </tr>
+        </thead>
+        <tbody id="lista-pacjentow-body"></tbody>
+    </table>
+</div>
+
+<div id="patientModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2 id="modalTitle" style="margin:0;">Historia Pacjenta</h2>
+            <span class="close-modal" onclick="zamknijModal()">&times;</span>
+        </div>
+
+        <div class="sort-bar">
+            <small style="font-weight: bold; color: var(--secondary); text-transform: uppercase; font-size: 10px;">Sortuj:</small>
+            <button onclick="sortujHistorieModal('date')" class="btn" style="background: white; border: 1px solid #ddd; padding: 6px 12px; font-size: 12px;">📅 Data</button>
+            <button onclick="sortujHistorieModal('risk')" class="btn" style="background: #fff3cd; color: #856404; border: 1px solid #ffeeba; padding: 6px 12px; font-size: 12px;">⚠️ Priorytet</button>
+        </div>
+
+        <div id="modalContent"></div>
+
+        <div style="text-align:right; margin-top:25px; border-top: 1px solid #eee; padding-top: 20px;">
+            <button onclick="zamknijModal()" class="btn" style="background: var(--secondary); color: white; padding: 10px 20px;">Zamknij</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const elements = {
+        tbody: document.getElementById('lista-pacjentow-body'),
+        modal: document.getElementById('patientModal'),
+        modalContent: document.getElementById('modalContent'),
+        modalTitle: document.getElementById('modalTitle'),
+        search: document.getElementById('searchInput')
+    };
+
+    let mapaPacjentow = {};
+    let listaPacjentowArray = [];
+    let aktualnyPeselWModalu = null;
+    let kierunekDatyModal = 1;
+    let kierunekRyzykaModal = 1;
+
+    async function ladujDane() {
+        try {
+            const response = await fetch('http://localhost:8081/api/zgloszenia/wszystkie');
+            if (!response.ok) throw new Error(`Błąd: ${response.status}`);
+            const zgloszenia = await response.json();
+
+            mapaPacjentow = {};
+            for (let i = 0; i < zgloszenia.length; i++) {
+                const z = zgloszenia[i];
+                const pesel = z.pacjent.pesel;
+
+                if (!mapaPacjentow[pesel]) {
+                    mapaPacjentow[pesel] = {
+                        imie: z.pacjent.imie,
+                        nazwisko: z.pacjent.nazwisko,
+                        pesel: pesel,
+                        liczba: 0,
+                        ostatnie: z.data,
+                        historia: []
+                    };
+                }
+                const p = mapaPacjentow[pesel];
+                p.liczba++;
+                p.historia.push(z);
+                if (z.data > p.ostatnie) p.ostatnie = z.data;
+            }
+
+            listaPacjentowArray = Object.values(mapaPacjentow);
+            renderujTabele(listaPacjentowArray);
+        } catch (e) {
+            console.error("Błąd ładowania danych:", e);
+        }
+    }
+
+    function renderujTabele(lista) {
+        let html = '';
+        for (let i = 0; i < lista.length; i++) {
+            const p = lista[i];
+            html += `
+                <tr>
+                    <td><strong>${p.nazwisko} ${p.imie}</strong></td>
+                    <td><code>${p.pesel}</code></td>
+                    <td><span class="badge-count">${p.liczba}</span></td>
+                    <td>${new Date(p.ostatnie).toLocaleDateString()}</td>
+                    <td style="text-align: right;">
+                        <button class="btn btn-primary" onclick="podgladPacjenta('${p.pesel}')">Pokaż historię</button>
+                    </td>
+                </tr>`;
+        }
+        elements.tbody.innerHTML = html;
+    }
+
+    function filtrujPacjentow() {
+        const query = elements.search.value.toLowerCase();
+        const przefiltrowani = listaPacjentowArray.filter(p =>
+            p.nazwisko.toLowerCase().includes(query) || p.pesel.includes(query)
+        );
+        renderujTabele(przefiltrowani);
+    }
+
+    function podgladPacjenta(pesel) {
+        aktualnyPeselWModalu = pesel;
+        const pacjent = mapaPacjentow[pesel];
+        if (!pacjent) return;
+        elements.modalTitle.innerText = `${pacjent.nazwisko} ${pacjent.imie}`;
+        renderujHistorieModal(pacjent.historia);
+        elements.modal.style.display = 'block';
+    }
+
+    function renderujHistorieModal(historia) {
+        let html = '';
+        for (let i = 0; i < historia.length; i++) {
+            const z = historia[i];
+            let statusClass = 'status-default';
+            const status = (z.statusZgloszenia || 'OCZEKUJACE').toUpperCase();
+
+            if (status === 'ZAKONCZONE' || status === 'ROZPATRZONE') statusClass = 'status-success';
+            else if (status === 'W TRAKCIE' || status === 'PROCESOWANE') statusClass = 'status-info';
+            else if (status === 'OCZEKUJACE' || status === 'NOWE') statusClass = 'status-warning';
+
+            html += `
+                <div class="history-item">
+                    <div style="display: flex; flex-direction: column; gap: 5px;">
+                        <div>
+                            <span class="badge bg-${(z.ocenaRyzyka || 'niskie').toLowerCase()}">${z.ocenaRyzyka || 'niskie'}</span>
+                            <strong style="margin-left:10px;">${new Date(z.data).toLocaleString('pl-PL')}</strong>
+                        </div>
+                        <div><span class="status-pill ${statusClass}">${status}</span></div>
+                    </div>
+                    <a href="szczegoly-zgloszenia.html?id=${z.zgloszenieId || z.id}" class="btn btn-primary" style="text-decoration:none;">Otwórz kartę</a>
+                </div>`;
+        }
+        elements.modalContent.innerHTML = html || '<p style="text-align:center; padding: 20px; color: #999;">Brak historii.</p>';
+    }
+
+    function sortujHistorieModal(typ) {
+        const pacjent = mapaPacjentow[aktualnyPeselWModalu];
+        if (!pacjent) return;
+
+        if (typ === 'date') {
+            pacjent.historia.sort((a, b) => (new Date(b.data) - new Date(a.data)) * kierunekDatyModal);
+            kierunekDatyModal *= -1;
+        } else if (typ === 'risk') {
+            const wagi = { 'wysokie': 1, 'srednie': 2, 'niskie': 3 };
+            pacjent.historia.sort((a, b) => {
+                const wagaA = wagi[(a.ocenaRyzyka || "").toLowerCase()] || 99;
+                const wagaB = wagi[(b.ocenaRyzyka || "").toLowerCase()] || 99;
+                return (wagaA - wagaB) * kierunekRyzykaModal;
+            });
+            kierunekRyzykaModal *= -1;
+        }
+        renderujHistorieModal(pacjent.historia);
+    }
+
+    function zamknijModal() {
+        elements.modal.style.display = 'none';
+        kierunekDatyModal = 1;
+        kierunekRyzykaModal = 1;
+    }
+
+    window.onclick = e => { if (e.target === elements.modal) zamknijModal(); };
+    ladujDane();
+</script>
+</body>
+</html>

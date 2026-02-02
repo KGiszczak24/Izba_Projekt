@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Nowe Zgłoszenie</title>
+    <style>
+        body { font-family: sans-serif; background: #f0f2f5; margin: 0; padding: 20px; }
+        .container { max-width: 600px; margin: auto; background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        .section { margin-bottom: 20px; padding: 15px; border: 1px solid #eee; border-radius: 8px; }
+        h3 { margin-top: 0; color: #007bff; }
+        .objaw-item { display: block; margin: 8px 0; cursor: pointer; }
+        input[type="number"], input[type="file"] { width: 100%; padding: 8px; margin: 5px 0; border: 1px solid #ddd; border-radius: 4px; }
+        .btn-submit { width: 100%; padding: 12px; background: #28a745; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; }
+        .btn-submit:hover { background: #218838; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <a href="dashboard.html" style="text-decoration: none; color: #666;">← Powrót</a>
+    <h2>Formularz zgłoszenia</h2>
+
+    <div class="section">
+        <h3>1. Zaznacz objawy</h3>
+        <div id="objawy-list">Ładowanie...</div>
+    </div>
+
+    <div class="section">
+        <h3>2. Parametry życiowe (wartości standardowe)</h3>
+
+        <label>Ciśnienie skurczowe (mmHg)</label>
+        <input type="number" id="cisS" placeholder="Norma: 120">
+
+        <label>Ciśnienie rozkurczowe (mmHg)</label>
+        <input type="number" id="cisR" placeholder="Norma: 80">
+
+        <label>Tętno (uderzenia/min)</label>
+        <input type="number" id="tetno" placeholder="Norma: 60-80">
+
+        <label>Temperatura (°C)</label>
+        <input type="number" id="temp" step="0.1" placeholder="Norma: 36.6">
+
+        <label>Saturacja (%)</label>
+        <input type="number" id="sat" placeholder="Norma: 95-100">
+
+        <label>Glukoza (mg/dL)</label>
+        <input type="number" id="glukoza" placeholder="Norma: 70-99">
+    </div>
+
+    <div class="section">
+        <h3>3. Dokumentacja (opcjonalnie)</h3>
+        <p style="font-size: 12px; color: #666;">Załącz zdjęcie (PNG/JPG), PDF lub plik tekstowy</p>
+        <input type="file" id="plik" accept=".pdf, .png, .jpg, .jpeg, .txt">
+    </div>
+
+    <button class="btn-submit" onclick="wyslij()">Wyślij do analizy</button>
+</div>
+
+<script>
+    const daneUzytkownika = sessionStorage.getItem('zalogowanyUzytkownik');
+    if (!daneUzytkownika) {
+        window.location.href = "index.html";
+    }
+    const uzytkownik = JSON.parse(daneUzytkownika);
+
+    async function ladujObjawy() {
+        try {
+            const response = await fetch('http://localhost:8081/api/pacjenci/objawy');
+            const objawy = await response.json();
+            const container = document.getElementById('objawy-list');
+            container.innerHTML = objawy.map(o => `
+                <label class="objaw-item">
+                    <input type="checkbox" name="objawyIds" value="${o.objawId}"> ${o.nazwa}
+                </label>
+            `).join('');
+        } catch (e) {
+            console.error("Błąd ładowania objawów:", e);
+        }
+    }
+
+    async function wyslij() {
+    const formData = new FormData();
+
+    const idDlaSerwera = uzytkownik.pacjentId || uzytkownik.id;
+    formData.append('pacjentId', idDlaSerwera);
+
+    const wybrane = document.querySelectorAll('input[name="objawyIds"]:checked');
+    if (wybrane.length === 0) {
+        alert("Zaznacz przynajmniej jeden objaw!");
+        return;
+    }
+    wybrane.forEach(cb => formData.append('objawy', cb.value));
+
+    const dodajJesliObecny = (klucz, idElementu, czyLiczba = true) => {
+        const el = document.getElementById(idElementu);
+        if (el && el.value.trim() !== "") {
+            let val = el.value;
+            if (czyLiczba) val = val.replace(',', '.');
+            formData.append(klucz, val);
+        }
+    };
+    dodajJesliObecny('cisnienieS', 'cisS');
+    dodajJesliObecny('cisnienieR', 'cisR');
+    dodajJesliObecny('tetno', 'tetno');
+    dodajJesliObecny('temperatura', 'temp');
+    dodajJesliObecny('saturacja', 'sat');
+    dodajJesliObecny('glukoza', 'glukoza');
+
+    formData.append('opis', document.getElementById('opis')?.value || "");
+
+    const plikInput = document.getElementById('plik');
+    if (plikInput && plikInput.files.length > 0) {
+        for (let i = 0; i < plikInput.files.length; i++) {
+            formData.append('pliki', plikInput.files[i]);
+        }
+    }
+
+    try {
+        const response = await fetch('http://localhost:8081/api/zgloszenia/wyslij-zgloszenie', {
+            method: 'POST',
+            body: formData
+        });
+
+        if (response.ok) {
+            alert("Wysłano zgłoszenie!");
+            window.location.href = "dashboard.html";
+        } else {
+            const errText = await response.text();
+            console.error("Błąd serwera:", errText);
+            alert("Błąd 400: Sprawdź czy dane są poprawne (np. czy temperatura to liczba).");
+        }
+    } catch (e) {
+        alert("Błąd połączenia z serwerem.");
+    }
+}
+
+    ladujObjawy();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Panel Pracownika</title>
+    <style>
+        :root {
+            --primary: #007bff;
+            --dark: #343a40;
+            --light: #f4f7f6;
+            --success: #28a745;
+            --danger: #dc3545;
+            --warning: #ffc107;
+            --secondary: #6c757d;
+            --purple: #6f42c1;
+        }
+
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--light); color: #333; }
+
+        nav {
+            background: var(--dark);
+            color: white;
+            padding: 0 2rem;
+            height: 60px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+
+        .nav-group { display: flex; align-items: center; gap: 15px; height: 100%; }
+
+        .btn {
+            height: 38px;
+            padding: 0 18px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 13px;
+            transition: 0.2s;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            box-sizing: border-box;
+            gap: 8px;
+        }
+
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: #0056b3; }
+
+        .btn-purple { background: var(--purple); color: white; }
+        .btn-purple:hover { background: #5a32a3; }
+
+        .btn-outline {
+            background: rgba(255,255,255,0.1);
+            color: white;
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+        .btn-outline:hover { background: rgba(255,255,255,0.2); }
+
+        .btn-logout {
+            background: var(--secondary);
+            color: white;
+            height: 34px;
+            padding: 0 15px;
+            border-radius: 4px;
+            font-size: 12px;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+        }
+
+        .container { padding: 30px; max-width: 1300px; margin: auto; }
+        .header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; }
+
+        .filters-bar {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+
+        .search-input {
+            flex: 1;
+            padding: 10px 15px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+            height: 38px;
+            box-sizing: border-box;
+        }
+
+        table { width: 100%; border-collapse: collapse; background: white; box-shadow: 0 4px 12px rgba(0,0,0,0.08); border-radius: 10px; overflow: hidden; }
+        th, td { padding: 15px; text-align: left; border-bottom: 1px solid #eee; vertical-align: middle; }
+        th { background: #f8f9fa; color: var(--secondary); text-transform: uppercase; font-size: 11px; letter-spacing: 1px; }
+
+        .badge { padding: 5px 12px; border-radius: 20px; font-size: 11px; font-weight: bold; text-transform: uppercase; color: white; }
+        .bg-wysokie { background: var(--danger); }
+        .bg-srednie { background: var(--warning); color: #000; }
+        .bg-niskie { background: var(--success); }
+    </style>
+</head>
+<body>
+
+<nav>
+    <div class="nav-group">
+        <span><strong>🏥 System Izby Przyjęć</strong> | Panel Medyczny</span>
+        <a href="lista-pacjentow.html" class="btn btn-purple">📋 Kartoteka Pacjentów</a>
+    </div>
+    <div class="nav-group">
+        <button id="btnPrzelacz" style="display:none;" onclick="przelaczNaPacjenta()" class="btn btn-purple">Panel pacjenta</button>
+        <a href="profil.html" class="btn btn-outline">👤 Mój Profil</a>
+        <span id="userName" style="font-size: 14px; opacity: 0.9;"></span>
+        <a href="#" onclick="wyloguj()" class="btn btn-logout">Wyloguj</a>
+    </div>
+</nav>
+
+<div class="container">
+    <div class="header-row">
+        <div>
+            <h2 style="margin:0;">Kolejka Zgłoszeń</h2>
+        </div>
+        <button class="btn btn-primary" onclick="zaladujZgloszenia()">🔄 Odśwież listę</button>
+    </div>
+
+    <div class="filters-bar">
+        <input type="text" id="filterInput" class="search-input"
+               placeholder="Szukaj pacjenta (Nazwisko lub PESEL)..." onkeyup="filtrujZgloszenia()">
+        <button onclick="sortujPoDacie()" class="btn" style="background: #e9ecef; border: 1px solid #ddd; color: var(--dark);">📅 Data</button>
+        <button onclick="sortujPoRyzyku()" class="btn" style="background: #fff3cd; color: #856404; border: 1px solid #ffeeba;">⚠️ Priorytet</button>
+    </div>
+
+    <table>
+        <thead>
+        <tr>
+            <th>Priorytet</th>
+            <th>Pacjent</th>
+            <th>Data Zgłoszenia</th>
+            <th>Status</th>
+            <th style="text-align: right;">Akcje</th>
+        </tr>
+        </thead>
+        <tbody id="zgloszeniaBody"></tbody>
+    </table>
+
+    <div id="noData" style="display: none; text-align: center; padding: 40px; color: #666;">
+        Brak aktywnych zgłoszeń w kolejce.
+    </div>
+</div>
+
+<script>
+    const userData = sessionStorage.getItem('zalogowanyUzytkownik');
+    const user = userData ? JSON.parse(userData) : null;
+    const rola = sessionStorage.getItem('rola');
+
+    let wszystkieZgloszenia = [];
+    let kierunekSortowaniaDaty = 1;
+    let kierunekSortowaniaRyzyka = 1;
+
+    if (!user || rola === 'PACJENT') {
+        window.location.href = "index.html";
+    }
+
+    function formatujDateJS(dataZBackendu) {
+        if (!dataZBackendu) return new Date(0);
+        if (Array.isArray(dataZBackendu)) {
+            return new Date(
+                dataZBackendu[0],
+                dataZBackendu[1] - 1,
+                dataZBackendu[2],
+                dataZBackendu[3] || 0,
+                dataZBackendu[4] || 0
+            );
+        }
+        return new Date(dataZBackendu);
+    }
+
+    document.addEventListener("DOMContentLoaded", async () => {
+        if (user) {
+            try {
+                const res = await fetch(`http://localhost:8081/api/pracownicy/${user.id || user.pracownikId}`);
+                if (res.ok) {
+                    const aktualneDane = await res.json();
+                    if (aktualneDane.aktywny === false) {
+                        wyloguj();
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.error("Błąd weryfikacji statusu");
+            }
+        }
+
+        const nazwaStr = user.imie && user.nazwisko ? `${user.imie} ${user.nazwisko}` : (user.rola || "Pracownik");
+        document.getElementById('userName').innerText = `Zalogowany: ${nazwaStr}`;
+
+        if (rola === 'RATOWNIK' || rola === 'LEKARZ') {
+            document.getElementById('btnPrzelacz').style.display = 'inline-block';
+        }
+
+        zaladujZgloszenia();
+    });
+
+    async function zaladujZgloszenia() {
+        try {
+            const response = await fetch('http://localhost:8081/api/pracownicy/aktywne-zgloszenia');
+            if (response.ok) {
+                wszystkieZgloszenia = await response.json();
+                renderujTabele(wszystkieZgloszenia);
+            }
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
+    async function przelaczNaPacjenta() {
+        try {
+            const resPracownik = await fetch(`http://localhost:8081/api/pracownicy/${user.id || user.pracownikId}`);
+            const danePracownika = await resPracownik.json();
+            const pesel = danePracownika.pesel;
+
+            if (!pesel) {
+                alert("Błąd: Twój profil nie posiada numeru PESEL.");
+                return;
+            }
+
+            const resPacjent = await fetch(`http://localhost:8081/api/pacjenci/pesel/${pesel}`);
+
+            if (resPacjent.ok) {
+                const danePacjenta = await resPacjent.json();
+
+                if (danePacjenta.aktywny === false) {
+                    alert("Twoje konto pacjenta jest dezaktywowane.");
+                    return;
+                }
+
+                sessionStorage.setItem('danePowrotnePracownika', JSON.stringify(danePracownika));
+                sessionStorage.setItem('rolaPowrotna', rola);
+                sessionStorage.setItem('rola', 'PACJENT');
+                sessionStorage.setItem('zalogowanyUzytkownik', JSON.stringify(danePacjenta));
+                window.location.href = "dashboard.html";
+            } else {
+                alert("Nie znaleziono Twojego profilu w bazie pacjentów.");
+            }
+        } catch (e) {
+            console.error(e);
+            alert("Błąd podczas przełączania profili.");
+        }
+    }
+
+    function renderujTabele(lista) {
+        const body = document.getElementById('zgloszeniaBody');
+        const peselZalogowanego = user && user.pesel ? String(user.pesel).trim() : null;
+
+        if (lista.length === 0) {
+            body.innerHTML = '<tr><td colspan="5" style="text-align:center;">Brak zgłoszeń</td></tr>';
+            return;
+        }
+
+        body.innerHTML = lista.map(z => {
+            const czyToMojeWlasne = z.pacjent && peselZalogowanego && String(z.pacjent.pesel).trim() === peselZalogowanego;
+
+            return `
+                <tr>
+                    <td><span class="badge bg-${(z.ocenaRyzyka || 'niskie').toLowerCase()}">${z.ocenaRyzyka}</span></td>
+                    <td>
+                        <strong>${z.pacjent.imie} ${z.pacjent.nazwisko}</strong>
+                        ${czyToMojeWlasne ? '<br><span class="badge bg-secondary" style="font-size: 10px; color:white;">MOJE ZGŁOSZENIE</span>' : ''}
+                        <br><small>PESEL: ${z.pacjent.pesel}</small>
+                    </td>
+                    <td>${formatujDateJS(z.data).toLocaleString('pl-PL')}</td>
+                    <td>${z.statusZgloszenia}</td>
+                    <td style="text-align: right;">
+                        ${czyToMojeWlasne
+                            ? `<button class="btn btn-secondary" disabled style="height:32px; font-size:12px; cursor:not-allowed; opacity:0.6;">Zablokowane</button>`
+                            : `<a href="szczegoly-zgloszenia.html?id=${z.zgloszenieId}" class="btn btn-primary" style="height:32px; font-size:12px;">Rozpatrz</a>`
+                        }
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    function filtrujZgloszenia() {
+        const fraza = document.getElementById('filterInput').value.toLowerCase();
+        const przefiltrowane = wszystkieZgloszenia.filter(z =>
+            (z.pacjent.nazwisko || "").toLowerCase().includes(fraza) ||
+            (z.pacjent.pesel || "").includes(fraza)
+        );
+        renderujTabele(przefiltrowane);
+    }
+
+    function sortujPoDacie() {
+        wszystkieZgloszenia.sort((a, b) => {
+            const dA = formatujDateJS(a.data).getTime();
+            const dB = formatujDateJS(b.data).getTime();
+            return (dB - dA) * kierunekSortowaniaDaty;
+        });
+        kierunekSortowaniaDaty *= -1;
+        renderujTabele(wszystkieZgloszenia);
+    }
+
+    function sortujPoRyzyku() {
+        const wagi = { 'wysokie': 1, 'srednie': 2, 'niskie': 3 };
+        wszystkieZgloszenia.sort((a, b) => {
+            const wagaA = wagi[(a.ocenaRyzyka || "").toLowerCase()] || 99;
+            const wagaB = wagi[(b.ocenaRyzyka || "").toLowerCase()] || 99;
+
+            if (wagaA === wagaB) {
+                return formatujDateJS(b.data).getTime() - formatujDateJS(a.data).getTime();
+            }
+            return (wagaA - wagaB) * kierunekSortowaniaRyzyka;
+        });
+        kierunekSortowaniaRyzyka *= -1;
+        renderujTabele(wszystkieZgloszenia);
+    }
+
+    function wyloguj() {
+        sessionStorage.clear();
+        window.location.href = "index.html";
+    }
+</script>
+
+</body>
+</html>

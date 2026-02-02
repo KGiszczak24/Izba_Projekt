@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Szczegóły Zgłoszenia</title>
+    <style>
+        body { font-family: sans-serif; background: #f0f2f5; padding: 20px; }
+        .card { max-width: 600px; margin: auto; background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        .info-row { margin-bottom: 15px; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+        .label { font-weight: bold; color: #555; }
+        .status-box { padding: 10px; border-radius: 5px; margin-top: 20px; }
+        .odpowiedz { background: #e7f3ff; border-left: 5px solid #007bff; padding: 15px; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <a href="dashboard.html">← Powrót</a>
+    <h2 id="tytul">Zgłoszenie z dnia ...</h2>
+
+    <div class="info-row"><span class="label">Objawy:</span> <span id="objawy"></span></div>
+    <div class="info-row"><span class="label">Parametry:</span> <span id="parametry"></span></div>
+    <div class="info-row"><span class="label">Ryzyko:</span> <span id="ryzyko"></span></div>
+
+    <div id="sekcja-pliki" class="info-row">
+        <span class="label">Załączniki:</span> <div id="pliki-lista"></div>
+    </div>
+
+    <div class="status-box">
+        <span class="label">Status:</span> <span id="status"></span>
+        <h3>Odpowiedź personelu medycznego:</h3>
+        <div id="odpowiedz-tekst" class="odpowiedz">
+            <i>Oczekiwanie na rozpatrzenie zgłoszenia przez pracownika...</i>
+        </div>
+    </div>
+</div>
+
+<script>
+    const urlParams = new URLSearchParams(window.location.search);
+    const zgloszenieId = urlParams.get('id');
+
+    async function ladujSzczegoly() {
+        const response = await fetch(`http://localhost:8081/api/zgloszenia/${zgloszenieId}`);
+        const z = await response.json();
+
+        document.getElementById('tytul').innerText = `Zgłoszenie z dnia ${new Date(z.data).toLocaleString()}`;
+        document.getElementById('objawy').innerText = z.listaObjawow.map(o => o.nazwa).join(', ');
+        document.getElementById('parametry').innerText = `Temp: ${z.temperatura || '--'}°C, Sat: ${z.saturacja || '--'}%, Ciśnienie: ${z.cisnienieS || '--'} mmHg`;
+        document.getElementById('ryzyko').innerText = z.ocenaRyzyka.toUpperCase();
+        document.getElementById('status').innerText = z.statusZgloszenia;
+
+        if (z.odpowiedzPracownika) {
+            document.getElementById('odpowiedz-tekst').innerText = z.odpowiedzPracownika;
+        }
+        if (z.sciezkiPlikow && z.sciezkiPlikow.length > 0) {
+            const plikiDiv = document.getElementById('pliki-lista');
+            z.sciezkiPlikow.forEach(path => {
+                const fileName = path.split('_').pop();
+                plikiDiv.innerHTML += `<a href="http://localhost:8081/pliki/${path.replace('uploady/', '')}" target="_blank">📄 ${fileName}</a><br>`;
+            });
+        }
+    }
+
+    ladujSzczegoly();
+</script>
+</body>
+</html>

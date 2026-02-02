@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Panel Pacjenta</title>
+    <style>
+        :root {
+            --primary: #007bff;
+            --dark: #343a40;
+            --light: #f4f7f6;
+            --success: #28a745;
+            --danger: #dc3545;
+            --warning: #ffc107;
+            --secondary: #6c757d;
+            --purple: #6f42c1;
+        }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--light); color: #333; }
+        nav { background: var(--dark); color: white; padding: 0 2rem; height: 60px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 10px rgba(0,0,0,0.2); position: sticky; top: 0; z-index: 1000; }
+        .nav-group { display: flex; align-items: center; gap: 15px; height: 100%; }
+        .btn { height: 38px; padding: 0 18px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px; transition: 0.2s; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; gap: 8px; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-purple { background: var(--purple); color: white; }
+        .btn-outline { background: rgba(255,255,255,0.1); color: white; border: 1px solid rgba(255,255,255,0.3); }
+        .btn-logout { background: var(--secondary); color: white; height: 34px; padding: 0 15px; border-radius: 4px; font-size: 12px; text-decoration: none; display: inline-flex; align-items: center; }
+        .container { padding: 30px; max-width: 1100px; margin: auto; }
+        .info-card { background: white; padding: 20px; border-radius: 8px; margin-bottom: 25px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); border-left: 4px solid var(--primary); }
+        table { width: 100%; border-collapse: collapse; background: white; box-shadow: 0 4px 12px rgba(0,0,0,0.08); border-radius: 10px; overflow: hidden; }
+        th, td { padding: 15px; text-align: left; border-bottom: 1px solid #eee; }
+        th { background: #f8f9fa; color: var(--secondary); text-transform: uppercase; font-size: 11px; letter-spacing: 1px; }
+        .badge { padding: 5px 12px; border-radius: 20px; font-size: 11px; font-weight: bold; text-transform: uppercase; color: white; }
+        .bg-wysokie { background: var(--danger); }
+        .bg-srednie { background: var(--warning); color: #000; }
+        .bg-niskie { background: var(--success); }
+    </style>
+</head>
+<body>
+
+<nav>
+    <div class="nav-group">
+        <span><strong>🏥 System Izby Przyjęć</strong> | Panel Pacjenta</span>
+    </div>
+    <div class="nav-group">
+        <button id="workerBackContainer" onclick="powrotDoPaneluPracownika()" class="btn btn-purple" style="display: none;">Panel Pracownika</button>
+        <a href="profil.html" class="btn btn-outline">👤 Mój Profil</a>
+        <a href="#" onclick="wyloguj()" class="btn-logout">Wyloguj</a>
+    </div>
+</nav>
+
+<div class="container">
+    <div class="info-card">
+        <h2 id="powitanie" style="margin:0;">Witaj!</h2>
+        <p style="margin: 5px 0 0 0; color: #666;">Twoja historia zgłoszeń i statusy</p>
+    </div>
+
+    <div class="header-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h2>Historia zgłoszeń</h2>
+        <a href="zgloszenie.html" class="btn btn-primary">+ Nowe zgłoszenie</a>
+    </div>
+
+    <table>
+        <thead>
+        <tr>
+            <th>Data</th>
+            <th>Ryzyko</th>
+            <th>Status</th>
+            <th style="text-align: right;">Akcja</th>
+        </tr>
+        </thead>
+        <tbody id="historia-body"></tbody>
+    </table>
+</div>
+
+<script>
+    const userData = sessionStorage.getItem('zalogowanyUzytkownik');
+    const pacjent = userData ? JSON.parse(userData) : null;
+
+    if (!pacjent || sessionStorage.getItem('rola') !== 'PACJENT') {
+        window.location.href = "index.html";
+    }
+
+    document.addEventListener("DOMContentLoaded", async () => {
+        if (pacjent) {
+            try {
+                const id = pacjent.pacjentId || pacjent.id;
+                const res = await fetch(`http://localhost:8081/api/pacjenci/${id}`);
+                if (res.ok) {
+                    const dane = await res.json();
+                    if (dane.aktywny === false) {
+                        wyloguj();
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.error("Błąd weryfikacji statusu pacjenta");
+            }
+        }
+
+        document.getElementById('powitanie').innerText = `Witaj, ${pacjent.imie}!`;
+        if (sessionStorage.getItem('danePowrotnePracownika')) {
+            document.getElementById('workerBackContainer').style.display = 'inline-flex';
+        }
+        ladujHistorie();
+    });
+
+    async function ladujHistorie() {
+        try {
+            const id = pacjent.pacjentId || pacjent.id;
+            const response = await fetch(`http://localhost:8081/api/zgloszenia/pacjent/${id}`);
+            if (response.ok) {
+                const zgloszenia = await response.json();
+                renderujTabele(zgloszenia);
+            }
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
+    function renderujTabele(zgloszenia) {
+        const tbody = document.getElementById('historia-body');
+        if (!zgloszenia.length) {
+            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;">Brak historii.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = zgloszenia.map(z => `
+            <tr>
+                <td>${new Date(z.data || z.dataZgloszenia).toLocaleString()}</td>
+                <td><span class="badge bg-${(z.ocenaRyzyka || 'niskie').toLowerCase()}">${z.ocenaRyzyka}</span></td>
+                <td>${z.statusZgloszenia}</td>
+                <td style="text-align: right;"><a href="szczegoly.html?id=${z.zgloszenieId}" class="btn btn-primary">Szczegóły</a></td>
+            </tr>
+        `).join('');
+    }
+
+    async function powrotDoPaneluPracownika() {
+        const danePracownikaRaw = sessionStorage.getItem('danePowrotnePracownika');
+        if (!danePracownikaRaw) return;
+
+        const danePracownika = JSON.parse(danePracownikaRaw);
+        const idPracownika = danePracownika.id || danePracownika.pracownikId;
+
+        try {
+            const res = await fetch(`http://localhost:8081/api/pracownicy/${idPracownika}`);
+            if (res.ok) {
+                const statusPracownika = await res.json();
+                if (statusPracownika.aktywny === false) {
+                    alert("Twoje uprawnienia pracownicze zostały cofnięte.");
+                    sessionStorage.removeItem('danePowrotnePracownika');
+                    sessionStorage.removeItem('rolaPowrotna');
+                    document.getElementById('workerBackContainer').style.display = 'none';
+                    return;
+                }
+            }
+
+            sessionStorage.setItem('zalogowanyUzytkownik', danePracownikaRaw);
+            sessionStorage.setItem('rola', sessionStorage.getItem('rolaPowrotna'));
+            sessionStorage.removeItem('danePowrotnePracownika');
+            sessionStorage.removeItem('rolaPowrotna');
+            window.location.href = "pracownik-dashboard.html";
+
+        } catch (e) {
+            console.error(e);
+            alert("Błąd podczas weryfikacji konta pracownika.");
+        }
+    }
+
+    function wyloguj() {
+        sessionStorage.clear();
+        window.location.href = "index.html";
+    }
+</script>
+</body>
+</html>

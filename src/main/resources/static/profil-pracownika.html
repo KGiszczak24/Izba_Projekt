@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Profil Pracownika</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f4f7f6; display: flex; justify-content: center; padding: 40px; }
+        .container { background: white; padding: 30px; border-radius: 12px; width: 500px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        .card { margin-bottom: 25px; padding-bottom: 15px; border-bottom: 1px solid #eee; }
+        h2, h3 { color: #333; margin-top: 0; }
+        label { display: block; font-weight: bold; margin: 10px 0 5px; color: #666; font-size: 13px; }
+        input { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; margin-bottom: 10px; }
+        button { width: 100%; padding: 12px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; background: #6f42c1; color: white; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Mój Profil Pracownika</h2>
+    <div class="card">
+        <label>Użytkownik:</label>
+        <div id="userName" style="font-weight: bold; color: #333; margin-bottom: 15px;">Pobieranie...</div>
+
+        <label>Email:</label>
+        <input type="email" id="email">
+
+        <label>Telefon:</label>
+        <input type="text" id="telefon">
+
+        <button onclick="zapiszDane()">Zapisz zmiany</button>
+    </div>
+
+    <div class="card">
+        <h3>Zmiana hasła</h3>
+        <input type="password" id="stareHaslo" placeholder="Stare hasło">
+        <input type="password" id="noweHaslo" placeholder="Nowe hasło">
+        <button onclick="zmienHaslo()" style="background: #6c757d;">Zmień hasło</button>
+    </div>
+    <a href="pracownik-dashboard.html" style="display:block; text-align:center; margin-top:10px; color:#666;">Powrót</a>
+</div>
+
+<script>
+    const userData = sessionStorage.getItem('zalogowanyUzytkownik');
+    const user = userData ? JSON.parse(userData) : null;
+
+    const userId = user ? (user.pracownikId || user.pracownik_id || user.id) : null;
+
+    function laduj() {
+        if (!userId) {
+            alert("Błąd sesji: Nie znaleziono ID pracownika.");
+            return;
+        }
+        document.getElementById('userName').innerText = `${user.imie} ${user.nazwisko} (${user.rola})`;
+        document.getElementById('email').value = user.email || "";
+        document.getElementById('telefon').value = user.telefon || "";
+    }
+
+    async function zapiszDane() {
+        const payload = {
+            email: document.getElementById('email').value,
+            telefon: document.getElementById('telefon').value
+        };
+        const resp = await fetch(`http://localhost:8081/api/pracownicy/${userId}`, {
+            method: 'PUT',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload)
+        });
+        if(resp.ok) {
+            alert("Dane zapisane!");
+            user.email = payload.email;
+            user.telefon = payload.telefon;
+            sessionStorage.setItem('zalogowanyUzytkownik', JSON.stringify(user));
+        }
+    }
+
+    async function zmienHaslo() {
+        const stare = document.getElementById('stareHaslo').value;
+        const nowe = document.getElementById('noweHaslo').value;
+        const resp = await fetch(`http://localhost:8081/api/pracownicy/zmien-haslo/${userId}`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ stareHaslo: stare, noweHaslo: nowe })
+        });
+        if(resp.ok) alert("Hasło zmienione");
+        else alert("Błąd: sprawdź stare hasło");
+    }
+
+    laduj();
+</script>
+</body>
+</html>

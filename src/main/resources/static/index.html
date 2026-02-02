@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Izba Przyjęć - System Logowania</title>
+    <style>
+        body { font-family: sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; background: #f0f2f5; margin: 0; }
+        .login-container { background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); width: 300px; }
+        h2 { text-align: center; color: #333; margin-bottom: 5px; }
+        .subtitle { text-align: center; font-size: 12px; color: #666; margin-bottom: 20px; }
+        input { width: 100%; padding: 10px; margin: 10px 0; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        button { width: 100%; padding: 10px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; margin-top: 10px; }
+        button:hover { background: #0056b3; }
+        #message { margin-top: 15px; text-align: center; font-size: 14px; min-height: 20px; }
+        .links-container { text-align: center; margin-top: 15px; border-top: 1px solid #eee; padding-top: 10px; }
+        .register-link { color: #007bff; text-decoration: none; font-size: 13px; }
+    </style>
+</head>
+<body>
+
+<div class="login-container">
+    <h2>Witaj</h2>
+    <div class="subtitle">Zaloguj się jako Pacjent lub Pracownik</div>
+
+    <input type="text" id="pesel" placeholder="Podaj PESEL" maxlength="11">
+    <input type="password" id="haslo" placeholder="Podaj hasło">
+    <button onclick="zaloguj()">Zaloguj się</button>
+
+    <div id="message"></div>
+
+    <div class="links-container">
+        <a href="rejestracja.html" class="register-link">Załóż konto pacjenta</a>
+    </div>
+</div>
+
+<script>
+    async function zaloguj() {
+        const peselValue = document.getElementById('pesel').value;
+        const hasloValue = document.getElementById('haslo').value;
+        const messageDiv = document.getElementById('message');
+
+        try {
+            const resAdmin = await fetch('http://localhost:8081/api/admin/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ pesel: peselValue, haslo: hasloValue })
+            });
+
+            if (resAdmin.ok) {
+                const danePracownika = await resAdmin.json();
+                sessionStorage.clear();
+                sessionStorage.setItem('rola', danePracownika.rola);
+                sessionStorage.setItem('zalogowanyUzytkownik', JSON.stringify(danePracownika));
+
+                try {
+                    const resCheck = await fetch(`http://localhost:8081/api/pacjenci/czy-istnieje/${peselValue}`);
+                    if (resCheck.ok) {
+                        const danePacjenta = await resCheck.json();
+                        sessionStorage.setItem('daneSubkontaPacjenta', JSON.stringify(danePacjenta));
+                    }
+                } catch (err) {
+                    console.warn("Nie udało się pobrać danych subkonta pacjenta");
+                }
+
+                const cel = (danePracownika.rola === 'ADMIN') ? "admin-dashboard.html" : "pracownik-dashboard.html";
+                return sukces(cel);
+            }
+
+            const resPacjent = await fetch('http://localhost:8081/api/pacjenci/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ pesel: peselValue, haslo: hasloValue })
+            });
+
+            if (resPacjent.ok) {
+                const pacjent = await resPacjent.json();
+                sessionStorage.clear();
+                sessionStorage.setItem('rola', 'PACJENT');
+                sessionStorage.setItem('zalogowanyUzytkownik', JSON.stringify(pacjent));
+                return sukces("dashboard.html");
+            } else {
+                messageDiv.style.color = "red";
+                messageDiv.innerText = "Błędne dane logowania.";
+            }
+
+        } catch (e) {
+            messageDiv.style.color = "red";
+            messageDiv.innerText = "Błąd połączenia z serwerem.";
+            console.error(e);
+        }
+    }
+
+    function sukces(url) {
+        console.log("Przekierowanie do:", url);
+        const messageDiv = document.getElementById('message');
+        messageDiv.style.color = "green";
+        messageDiv.innerText = "Zalogowano! Przekierowanie...";
+
+        setTimeout(() => {
+            window.location.replace(url);
+        }, 800);
+    }
+</script>
+
+</body>
+</html>

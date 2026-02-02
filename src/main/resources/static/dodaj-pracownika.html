@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Dodaj Pracownika</title>
+    <style>
+        body { font-family: sans-serif; background: #f4f7f6; padding: 40px; }
+        .form-container { background: white; padding: 30px; border-radius: 8px; max-width: 500px; margin: auto; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        input, select { width: 100%; padding: 10px; margin: 10px 0; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        button { width: 100%; padding: 12px; background: #28a745; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; }
+        .back-link { display: block; text-align: center; margin-top: 15px; color: #666; text-decoration: none; }
+    </style>
+</head>
+<body>
+
+<div class="form-container">
+    <h2>Nowy Pracownik</h2>
+    <input type="text" id="imie" placeholder="Imię">
+    <input type="text" id="nazwisko" placeholder="Nazwisko">
+    <input type="text" id="pesel" placeholder="PESEL" maxlength="11">
+    <input type="email" id="email" placeholder="Email">
+    <input type="text" id="telefon" placeholder="Telefon">
+    <input type="text" id="dzial" placeholder="Dział (np. Kardiologia)">
+
+    <select id="rola">
+        <option value="LEKARZ">Lekarz</option>
+        <option value="PIELEGNIARKA">Pielęgniarka</option>
+        <option value="RATOWNIK">Ratownik</option>
+        <option value="ADMIN">Administrator</option>
+    </select>
+
+    <input type="password" id="haslo" placeholder="Hasło tymczasowe">
+
+    <button onclick="zapiszPracownika()">Stwórz konto</button>
+    <a href="admin-dashboard.html" class="back-link">Wróć do listy</a>
+</div>
+
+<script>
+    async function zapiszPracownika() {
+        const dane = {
+            imie: document.getElementById('imie').value,
+            nazwisko: document.getElementById('nazwisko').value,
+            pesel: document.getElementById('pesel').value,
+            email: document.getElementById('email').value,
+            telefon: document.getElementById('telefon').value,
+            dzial: document.getElementById('dzial').value,
+            rola: document.getElementById('rola').value,
+            hasloHash: document.getElementById('haslo').value
+        };
+
+        const response = await fetch('http://localhost:8081/api/admin/pracownicy/dodaj', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(dane)
+        });
+
+        if (response.ok) {
+            alert("Pracownik dodany pomyślnie!");
+            window.location.href = "admin-dashboard.html";
+        } else {
+            alert("Błąd podczas dodawania pracownika.");
+        }
+    }
+</script>
+</body>
+</html>
